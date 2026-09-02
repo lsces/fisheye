@@ -4,7 +4,7 @@
 		<div class="floaticon">
 			{include file="bitpackage:liberty/services_inc.tpl" serviceLocation='icon' serviceHash=$gContent->mInfo}
 			{if $gContent->hasUpdatePermission()}
-				<a title="{tr}Edit{/tr}" href="{$smarty.const.FISHEYE_PKG_URL}edit.php?content_id={$gContent->mContentId}">{biticon ipackage="icons" iname="edit" iexplain="Edit"}</a>
+				<a title="{tr}Edit{/tr}" href="{$smarty.const.FISHEYE_PKG_URL}edit_program.php?content_id={$gContent->mContentId}">{biticon ipackage="icons" iname="edit" iexplain="Edit"}</a>
 			{/if}
 		</div>
 		<h1>{$gContent->getTitle()|escape}</h1>
@@ -52,27 +52,6 @@
 			</div>
 		{/if}
 
-		{if $plexResult}
-			<div class="row">
-				<div class="col-md-12">
-					<div class="alert alert-info">
-						{if $plexResult.matched}
-							<p>{tr}Images reloaded from Plex:{/tr}</p>
-							<ul>{foreach from=$plexResult.items item=line}<li>{$line|escape}</li>{/foreach}</ul>
-						{else}
-							<p>{tr}No matching Plex entry found for this show.{/tr}</p>
-						{/if}
-					</div>
-				</div>
-			</div>
-		{/if}
-
-		{if $gContent->hasUpdatePermission()}
-			{form id="reloadProgramImagesForm"}
-				<input type="hidden" name="content_id" value="{$gContent->mContentId}" />
-				<input type="submit" class="btn btn-secondary" name="fReloadImages" value="{tr}Reload Images{/tr}" />
-			{/form}
-		{/if}
 	</section>
 
 	{if $gContent->mItems|@count}
@@ -82,7 +61,7 @@
 				{foreach from=$gContent->mItems item=season}
 					<div class="col-md-3 col-sm-4 col-xs-6">
 						<div class="gallery-box">
-							<a href="{$smarty.const.FISHEYE_PKG_URL}edit_season.php?content_id={$season->mContentId}">
+							<a href="{$smarty.const.FISHEYE_PKG_URL}view_season.php?content_id={$season->mContentId}">
 								{if $season->getThumbnailUri()}
 									<div class="gallery-img">
 										<img class="img-responsive thumb" src="{$season->getThumbnailUri()}" alt="{$season->mInfo.title|escape}" />

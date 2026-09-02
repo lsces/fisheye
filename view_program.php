@@ -11,11 +11,9 @@
  * TV Show gallery's member links look like they routed to a listing page rather than a single
  * show's own detail view, unlike the Films gallery's view_film.php links.
  *
- * Also hosts 'Reload Images' (FisheyeProgram::reloadPlexImages()) directly on this view page
- * rather than a separate edit_program.php - a show's real edit page (title/layout/permissions)
- * is the inherited, unmodified FisheyeGallery edit.php (a show genuinely is a gallery), so there
- * was nowhere natural to put a Plex-specific action without either touching that shared
- * edit.tpl (used by every gallery) or adding it here instead.
+ * Pure display, no update actions - Lester, 2026-09-02: "view is ONLY a view page". The Plex
+ * 'Reload Metadata'/'Reload Images' actions live on edit_program.php instead, same split as
+ * edit_film.php/view_film.php.
  *
  * @package fisheye
  * @subpackage functions
@@ -37,12 +35,6 @@ if( !$gContent || !$gContent->isValid() ) {
 }
 $gContent->verifyViewPermission();
 $gContent->addHit();
-
-$plexResult = null;
-if( !empty( $_REQUEST['fReloadImages'] ) ) {
-	$gContent->verifyUpdatePermission();
-	$plexResult = $gContent->reloadPlexImages();
-}
 
 // bucket this show's own xref data - same flat allXrefs() pass as view_film.php, no group names
 // hardcoded (see that page's own comment for why that matters).
@@ -75,7 +67,6 @@ $gBitSmarty->assign( 'stars', $stars );
 $gBitSmarty->assign( 'contentRating', $contentRating );
 $gBitSmarty->assign( 'durationMs', $durationMs );
 $gBitSmarty->assign( 'externalLinks', $externalLinks );
-$gBitSmarty->assign( 'plexResult', $plexResult );
 
 // this show's own season members - real gallery membership, unchanged from plain FisheyeGallery.
 $listHash = [ 'max_records' => -1 ];
