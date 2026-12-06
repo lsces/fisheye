@@ -1,5 +1,8 @@
 <?php
 /**
+ * Shows random images from a fisheye gallery as a banner (up to 5, extra-large size). The gallery
+ * comes from the module's row setting.
+ *
  * @version $Header$
  * @package fisheye
  * @subpackage modules

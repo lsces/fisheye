@@ -1,5 +1,7 @@
 <?php
 /**
+ * Lists fisheye images (3 by default), taken from the gallery being viewed when there is one.
+ *
  * @version $Header$
  * @package fisheye
  * @subpackage modules

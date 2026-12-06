@@ -1,5 +1,7 @@
 <?php
 /**
+ * Shows random medium-size images from one fixed fisheye gallery (gallery 3).
+ *
  * @version $Header$
  * @package fisheye
  * @subpackage modules
