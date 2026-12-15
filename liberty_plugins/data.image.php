@@ -97,6 +97,7 @@ function data_image( $pData, $pParams ) {
 	if( !empty( $thumbUrl )) {
 		// set up image first
 		$ret = '<img'.
+			' class="img-responsive"'.
 			' alt="'.  $description.'"'.
 			' title="'.$description.'"'.
 			' src="'  .$thumbUrl.'"'.
