@@ -40,6 +40,17 @@ points it relies on, usable by any package the same way:
 Existing galleries keep the values they were saved with; change one on its own **Edit** page. A layout
 contributed by another package fixes its own rows and columns and ignores these two fields.
 
+## Deleting (admin)
+
+Everything that deletes needs the **p_fisheye_admin** permission, and shows what it would delete before it does anything.
+
+- **A gallery's Delete** (on its Edit page) offers two choices. **Delete only this gallery** removes the gallery and leaves what is filed in it: the items and the galleries below it stay, filed in no gallery if
+  this was their only one. **Delete this gallery and everything below it** deletes the gallery, the galleries below it and the items in them, and the confirmation lists how many and which. An item that is
+  also filed in a gallery outside that set is only taken out of this one, and is listed as kept. A top-level gallery cannot be deleted together with its contents.
+- **Image Order, batch commands.** Tick the items, pick **Delete** or **Remove** and press the save button: the page then lists what would go and waits for a Yes, and nothing else on the page is saved in the same press.
+  **Delete** deletes every ticked item, and for a ticked gallery everything below it that is not filed elsewhere. **Remove** takes a ticked gallery, or a ticked item that is also filed in another gallery, out of this
+  gallery only, and deletes the other ticked items.
+
 ## Real thumbnail attachments (subclass gotchas)
 
 Both `FisheyeImage` and `FisheyeGallery` descend from `LibertyMime`, so both have an unused

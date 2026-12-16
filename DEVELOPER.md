@@ -31,6 +31,11 @@ page reads them from: `branchBesideSource()` gives that folder when the file is 
 `getStorageBranch()`, `getStorageUrl()` and `getStoragePath()` are the legacy lookups used to FIND an existing file; for an item with no owner they give `storage/common/<id>/`, a folder nothing reads, so thumbnail
 code must not write there (regenerating used to leave thumbnails in `common` that were never shown). Nothing should be created under `storage/common`.
 
-`FisheyeGallery::expunge()` removes a gallery, its links and the sub-galleries that sit in no other gallery, but not the items in it: the recursive-delete option is not implemented (the code is commented out).
-fisheyemedia's managed-gallery delete (`FisheyeManagedGallery::deleteTree()`) deletes a tree with its items.
+`FisheyeGallery::expunge()` removes a gallery, its links and the sub-galleries that sit in no other gallery, but not the items in it. Deleting with contents is a plan and then a delete:
+`FisheyeGallery::deletePlan( $rootIds, $fromContentId, $forceRoots )` works out, without changing anything, the galleries (the roots and everything below them), the items filed in them that are in no
+gallery outside that set (`kept` lists those filed elsewhere, which are only unfiled) and, for a picked item, whether it is also filed elsewhere (`shared`); `FisheyeGallery::deleteTree( $plan )` expunges
+the items, then the galleries from the deepest up, each as its own class so a show or season clears its own attachments; `describePlan()` words a plan for a confirm page. `expungeKeepingContents()`
+deletes one gallery and leaves what is filed in it. Three pages use them, all requiring `p_fisheye_admin`: the gallery delete on `edit.php` (a choice between 'only this gallery' and 'everything below it', the
+second refused for a top-level gallery), and the batch Delete and Remove of `image_order.php`, which are their own confirmed step, apart from the save. fisheyemedia's
+managed-gallery delete (`FisheyeManagedGallery::deleteTree()`) calls the same code and adds the file items of project Books.
 

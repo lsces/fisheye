@@ -34,6 +34,55 @@ if( $gBitSystem->isPackageActive( 'gatekeeper' ) ) {
 // Ensure the user has the permission to create new image galleries
 $gContent->verifyUpdatePermission();
 
+// Batch Delete and Remove are their own step, apart from the save: administrators only, and what would go is listed and confirmed first.
+// Delete removes every picked item (a gallery with what is filed only in it); Remove only unfiles a picked item that is also in another gallery, or a picked
+// gallery, and deletes the rest - the same meaning the two choices always had.
+$batchCommand = explode( ':', (string)( $_REQUEST['batch_command'] ?? '' ) )[0];
+if( in_array( $batchCommand, [ 'delete', 'remove' ], true ) && ( !empty( $_REQUEST['save_order'] ) || !empty( $_REQUEST['batch_ids'] ) ) ) {
+	$gContent->hasUserPermission( 'p_fisheye_admin', true );
+	$picked = !empty( $_REQUEST['batch_ids'] ) ? explode( ',', (string)$_REQUEST['batch_ids'] ) : (array)( $_REQUEST['batch'] ?? [] );
+	$picked = array_values( array_unique( array_filter( array_map( 'intval', $picked ) ) ) );
+	// only what is really filed in this gallery, whatever the form said
+	$picked = $picked ? array_map( 'intval', $gContent->mDb->getCol( "SELECT `item_content_id` FROM `".BIT_DB_PREFIX."fisheye_gallery_image_map` WHERE `gallery_content_id`=? AND `item_content_id` IN ( ".implode( ',', array_fill( 0, count( $picked ), '?' ) )." )", array_merge( [ $gContent->mContentId ], $picked ) ) ?: [] ) : [];
+	$backUrl = FISHEYE_PKG_URL.'image_order.php?gallery_id='.$gContent->getField( 'gallery_id' );
+	if( !$picked ) {
+		$_SESSION['image_order_feedback'] = [ 'error' => [ KernelTools::tra( 'Nothing was picked to delete.' ) ] ];
+		KernelTools::bit_redirect( $backUrl );
+	}
+	$fromId = (int)$gContent->mContentId;
+	if( $batchCommand === 'delete' ) {
+		$unfile = [];
+		$plan = FisheyeGallery::deletePlan( $picked, $fromId, true );
+	} else {
+		// a picked gallery, or an item also filed in another gallery, is only taken out of this one
+		$galleryIds = array_keys( FisheyeGallery::galleryTree() );
+		$unfile = array_values( array_unique( array_merge(
+			array_values( array_intersect( $picked, $galleryIds ) ),
+			FisheyeGallery::deletePlan( $picked, $fromId, false )['shared']
+		) ) );
+		$plan = FisheyeGallery::deletePlan( array_values( array_diff( $picked, $unfile ) ), $fromId, false );
+	}
+	if( empty( $_REQUEST['confirm'] ) ) {
+		$lines = FisheyeGallery::describePlan( $plan );
+		if( $unfile ) {
+			$lines[] = '<strong>'.count( $unfile ).' '.KernelTools::tra( 'taken out of this gallery only, not deleted' ).'</strong>';
+		}
+		$gBitSystem->confirmDialog( [ 'gallery_id' => $gContent->getField( 'gallery_id' ), 'batch_command' => $batchCommand, 'batch_ids' => implode( ',', $picked ) ], [
+			'warning' => ( $batchCommand === 'delete' ? KernelTools::tra( 'Delete the picked items from' ) : KernelTools::tra( 'Remove the picked items from' ) ).' '.htmlspecialchars( $gContent->getTitle() ).' ('.count( $picked ).' '.KernelTools::tra( 'picked' ).'). '.KernelTools::tra( 'This is what would go' ).':',
+			'confirm_item' => '<ul><li>'.implode( '</li><li>', $lines ).'</li></ul>',
+			'error' => KernelTools::tra( 'This cannot be undone!' ),
+		] );
+	}
+	foreach( $unfile as $contentId ) {
+		$gContent->removeItem( $contentId );
+	}
+	$done = FisheyeGallery::deleteTree( $plan );
+	$_SESSION['image_order_feedback'] = $done['errors']
+		? [ 'error' => $done['errors'] ]
+		: [ 'success' => [ $done['galleries'].' '.KernelTools::tra( 'galleries and' ).' '.$done['items'].' '.KernelTools::tra( 'items deleted' ).', '.count( $unfile ).' '.KernelTools::tra( 'taken out of this gallery' ).'.' ] ];
+	KernelTools::bit_redirect( $backUrl );
+}
+
 if (!empty($_REQUEST['cancel'])) {
 	header( 'Location: '.$gContent->getDisplayUrl() );
 	die;
@@ -131,19 +180,6 @@ if (!empty($_REQUEST['cancel'])) {
 				if( !empty( $_REQUEST['batch_command'] ) ) {
 					@list( $batchCommand, $batchParam ) = @explode( ':', $_REQUEST['batch_command'] );
 					switch( $batchCommand ) {
-						case 'delete':
-							$galleryItem->expunge();
-							$galleryItem = null;
-							break;
-						case 'remove':
-							$parents = $galleryItem->getParentGalleries();
-							if( $galleryItem->isContentType( FISHEYEGALLERY_CONTENT_TYPE_GUID ) || count( $parents ) > 1 ) {
-								$gContent->removeItem( $contentId );
-							} else {
-								$galleryItem->expunge();
-							}
-							$galleryItem = null;
-							break;
 						case 'rotate':
 							if( is_a( $galleryItem, '\Bitweaver\Fisheye\FisheyeImage' ) ) {
 								$galleryItem->rotateImage( $batchParam );

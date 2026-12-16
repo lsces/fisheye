@@ -9,6 +9,7 @@
 namespace Bitweaver\Fisheye;
 
 use Bitweaver\BitBase;
+use Bitweaver\KernelTools;
 use Bitweaver\Liberty\LibertyContent;
 
 define( 'FISHEYE_PAGINATION_FIXED_GRID', 'fixed_grid' );
@@ -676,6 +677,188 @@ class FisheyeGallery extends FisheyeBase {
 			$ret = true;
 		}
 		return $ret;
+	}
+
+	/**
+	 * Every gallery with its place: content_id => [ 'title', 'gallery_id', 'parents' => [content_id], 'children' => [content_id] ].
+	 *
+	 * @return array<int,array{title:string,gallery_id:int,parents:list<int>,children:list<int>}>
+	 */
+	public static function galleryTree(): array {
+		global $gBitDb;
+		$nodes = [];
+		foreach( $gBitDb->getAll(
+			"SELECT lc.`content_id`, lc.`title`, g.`gallery_id` FROM `".BIT_DB_PREFIX."liberty_content` lc
+			 JOIN `".BIT_DB_PREFIX."fisheye_gallery` g ON g.`content_id` = lc.`content_id`" ) ?: [] as $row ) {
+			$nodes[(int)$row['content_id']] = [ 'title' => (string)$row['title'], 'gallery_id' => (int)$row['gallery_id'], 'parents' => [], 'children' => [] ];
+		}
+		foreach( $gBitDb->getAll( "SELECT `gallery_content_id` AS p, `item_content_id` AS c FROM `".BIT_DB_PREFIX."fisheye_gallery_image_map`" ) ?: [] as $edge ) {
+			$p = (int)$edge['p'];
+			$c = (int)$edge['c'];
+			if( isset( $nodes[$p], $nodes[$c] ) ) {
+				$nodes[$p]['children'][] = $c;
+				$nodes[$c]['parents'][] = $p;
+			}
+		}
+		return $nodes;
+	}
+
+	/** @return list<int> the content ids of everything below a gallery (its sub-galleries, their sub-galleries ...) */
+	public static function galleriesBelow( array $pNodes, int $pContentId ): array {
+		$seen = [];
+		$queue = $pNodes[$pContentId]['children'] ?? [];
+		while( $queue ) {
+			$id = array_shift( $queue );
+			if( !isset( $seen[$id] ) ) {
+				$seen[$id] = true;
+				array_push( $queue, ...( $pNodes[$id]['children'] ?? [] ) );
+			}
+		}
+		return array_keys( $seen );
+	}
+
+	/** @return list<int> the gallery_id of each gallery this one is filed in (none for a top-level gallery) */
+	public function getParentGalleryIds(): array {
+		if( !$this->isValid() ) {
+			return [];
+		}
+		return array_map( 'intval', $this->mDb->getCol( "SELECT g.`gallery_id` FROM `".BIT_DB_PREFIX."fisheye_gallery_image_map` m JOIN `".BIT_DB_PREFIX."fisheye_gallery` g ON g.`content_id` = m.`gallery_content_id` WHERE m.`item_content_id` = ?", [ $this->mContentId ] ) ?: [] );
+	}
+
+	/**
+	 * What deleting these items and galleries would remove, worked out without changing anything: each gallery in the roots and every gallery below it, and the items
+	 * filed in those galleries - except an item also filed in a gallery outside this set, which is only taken out of it, never deleted. A root that is not a gallery
+	 * is deleted outright when $pForceRoots is set, and otherwise follows the same rule (its own gallery, $pFromContentId, does not count as 'elsewhere').
+	 *
+	 * @param list<int> $pRootIds content ids picked for deleting
+	 * @param ?int $pFromContentId the gallery the roots are picked in (Image Order), if any
+	 * @return array{galleries:list<int>,items:list<int>,documents:list<int>,kept:list<int>,shared:list<int>} content ids; galleries deepest first; kept = filed elsewhere, so only unfiled;
+	 *   shared = picked items also filed in another gallery (deleted anyway when $pForceRoots is set, kept otherwise); documents is for a package that has files beyond the items (see FisheyeManagedGallery)
+	 */
+	public static function deletePlan( array $pRootIds, ?int $pFromContentId = null, bool $pForceRoots = false ): array {
+		global $gBitDb;
+		$in = fn( array $pIds ) => implode( ',', array_fill( 0, count( $pIds ), '?' ) );
+		$roots = array_values( array_unique( array_map( 'intval', $pRootIds ) ) );
+		$nodes = self::galleryTree();
+		$galleryRoots = array_values( array_filter( $roots, fn( $id ) => isset( $nodes[$id] ) ) );
+		$itemRoots = array_values( array_diff( $roots, $galleryRoots ) );
+		$below = [];
+		foreach( $galleryRoots as $root ) {
+			$below = array_merge( $below, self::galleriesBelow( $nodes, $root ) );
+		}
+		$galleries = array_values( array_unique( array_merge( $galleryRoots, $below ) ) );
+		$contained = [];
+		if( $galleries ) {
+			$contained = array_diff( array_map( 'intval', $gBitDb->getCol( "SELECT DISTINCT `item_content_id` FROM `".BIT_DB_PREFIX."fisheye_gallery_image_map` WHERE `gallery_content_id` IN ( ".$in( $galleries )." )", $galleries ) ?: [] ), $galleries );
+		}
+		// items filed in a gallery outside the deleted set
+		$filedOutside = function( array $pItems, array $pInside ) use ( $gBitDb, $in ): array {
+			if( !$pItems ) {
+				return [];
+			}
+			$sql = "SELECT DISTINCT `item_content_id` FROM `".BIT_DB_PREFIX."fisheye_gallery_image_map` WHERE `item_content_id` IN ( ".$in( $pItems )." )";
+			if( $pInside ) {
+				$sql .= " AND `gallery_content_id` NOT IN ( ".$in( $pInside )." )";
+			}
+			return array_map( 'intval', $gBitDb->getCol( $sql, array_merge( array_values( $pItems ), $pInside ) ) ?: [] );
+		};
+		$keptContained = $filedOutside( array_values( $contained ), $galleries );
+		$inside = $pFromContentId ? array_merge( $galleries, [ $pFromContentId ] ) : $galleries;
+		$shared = $filedOutside( $itemRoots, $inside );
+		$items = array_diff( $contained, $keptContained );
+		$kept = $keptContained;
+		foreach( $itemRoots as $id ) {
+			if( $pForceRoots || !in_array( $id, $shared, true ) ) {
+				$items[] = $id;
+			} else {
+				$kept[] = $id;
+			}
+		}
+		return [
+			'galleries' => array_merge( array_reverse( $below ), array_reverse( $galleryRoots ) ),
+			'items' => array_values( array_unique( $items ) ),
+			'documents' => [],
+			'kept' => array_values( array_unique( $kept ) ),
+			'shared' => $shared,
+		];
+	}
+
+	/**
+	 * Carry out a deletePlan(): the items (and documents) first, then the galleries from the deepest up. Each is expunged in its own right, so its rows, thumbnails and
+	 * search entries go with it. Stops nothing on one failure: what could not be deleted is reported.
+	 *
+	 * @param array $pPlan from deletePlan()
+	 * @return array{galleries:int,items:int,errors:list<string>}
+	 */
+	public static function deleteTree( array $pPlan ): array {
+		set_time_limit( 0 );
+		global $gBitDb;
+		$out = [ 'galleries' => 0, 'items' => 0, 'errors' => [] ];
+		foreach( array_merge( $pPlan['items'], $pPlan['documents'] ) as $contentId ) {
+			if( !$gBitDb->getOne( "SELECT COUNT(*) FROM `".BIT_DB_PREFIX."liberty_content` WHERE `content_id` = ?", [ $contentId ] ) ) {
+				continue;   // already gone: a project Book takes its file items with it
+			}
+			$item = \Bitweaver\Liberty\LibertyBase::getLibertyObject( $contentId );
+			if( !$item || !$item->load() && !$item->isValid() ) {
+				$out['errors'][] = 'Item '.$contentId.' could not be loaded.';
+				continue;
+			}
+			if( $item->expunge() ) {
+				$out['items']++;
+			} else {
+				$out['errors'][] = 'Item '.$contentId.': '.implode( '; ', array_map( 'strval', array_values( $item->mErrors ) ) );
+			}
+		}
+		foreach( $pPlan['galleries'] as $contentId ) {
+			// the object of the gallery's own class, so a show or season clears its own attachments as it goes
+			$gallery = \Bitweaver\Liberty\LibertyBase::getLibertyObject( $contentId );
+			if( $gallery ) {
+				$gallery->load();
+			}
+			if( $gallery && $gallery->isValid() ) {
+				$gallery->expunge();
+				$out['galleries']++;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * What a deletePlan() would do, as lines for a confirm page: the counts first, then the titles of what goes and of what only leaves (up to $pLimit of each).
+	 *
+	 * @return list<string> HTML, already escaped
+	 */
+	public static function describePlan( array $pPlan, int $pLimit = 15 ): array {
+		global $gBitDb;
+		$titles = function( array $pIds ) use ( $gBitDb, $pLimit ): string {
+			if( !$pIds ) {
+				return '';
+			}
+			$shown = array_slice( $pIds, 0, $pLimit );
+			$got = $gBitDb->getAssoc( "SELECT `content_id`, `title` FROM `".BIT_DB_PREFIX."liberty_content` WHERE `content_id` IN ( ".implode( ',', array_fill( 0, count( $shown ), '?' ) )." )", $shown ) ?: [];
+			$names = array_map( fn( $id ) => htmlspecialchars( (string)( $got[$id] ?? ( '#'.$id ) ) ), $shown );
+			return ': '.implode( ', ', $names ).( count( $pIds ) > $pLimit ? ' ... ('.( count( $pIds ) - $pLimit ).' '.htmlspecialchars( KernelTools::tra( 'more' ) ).')' : '' );
+		};
+		$lines = [];
+		$lines[] = '<strong>'.count( $pPlan['galleries'] ).' '.htmlspecialchars( KernelTools::tra( 'galleries' ) ).'</strong>'.$titles( $pPlan['galleries'] );
+		$lines[] = '<strong>'.count( $pPlan['items'] ).' '.htmlspecialchars( KernelTools::tra( 'items deleted' ) ).'</strong>'.$titles( $pPlan['items'] );
+		if( !empty( $pPlan['documents'] ) ) {
+			$lines[] = '<strong>'.count( $pPlan['documents'] ).' '.htmlspecialchars( KernelTools::tra( 'documents deleted with their Books' ) ).'</strong>';
+		}
+		if( !empty( $pPlan['kept'] ) ) {
+			$lines[] = '<strong>'.count( $pPlan['kept'] ).' '.htmlspecialchars( KernelTools::tra( 'items kept, they are also filed in another gallery' ) ).'</strong>'.$titles( $pPlan['kept'] );
+		}
+		return $lines;
+	}
+
+	/**
+	 * Delete this gallery alone: what is filed in it (items and sub-galleries) stays, filed nowhere if this was its only gallery.
+	 */
+	public function expungeKeepingContents(): bool {
+		if( $this->isValid() ) {
+			$this->mDb->getOne( "DELETE FROM `".BIT_DB_PREFIX."fisheye_gallery_image_map` WHERE `gallery_content_id`=?", [ $this->mContentId ] );
+		}
+		return $this->expunge();
 	}
 
 	public function expunge(): bool {

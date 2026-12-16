@@ -80,22 +80,40 @@ if( !empty( $_REQUEST['savegallery'] ) ) {
 	} elseif( empty( $_REQUEST['confirm'] ) ) {
 		$formHash['delete'] = true;
 		$formHash['gallery_id'] = $gContent->mGalleryId;
-		$formHash['input'] = [
-			'<label><input name="recurse" value="" type="radio" checked="checked" /> '.KernelTools::tra( 'Delete only images in this gallery. Sub-galleries will not be removed.' ).'</label>',
-			'<label><input name="recurse" value="all" type="radio" /> '.KernelTools::tra( 'Permanently delete all contents, even if they appear in other galleries.' ).'</label>',
-		];
+		// what 'delete everything in it' would take, worked out and shown before anything is deleted
+		$plan = FisheyeGallery::deletePlan( [ (int)$gContent->mContentId ] );
+		$below = count( $plan['galleries'] ) - 1;
+		$canDeleteAll = (bool)$gContent->getParentGalleryIds();
+		$formHash['input'] = array_merge(
+			[ '<label><input name="recurse" value="" type="radio" checked="checked" /> '.KernelTools::tra( 'Delete only this gallery. What is filed in it stays, in no gallery if this was its only one.' ).'</label>' ],
+			$canDeleteAll
+				? array_merge(
+					[ '<label><input name="recurse" value="all" type="radio" /> '.KernelTools::tra( 'Delete this gallery and everything below it, as listed here.' ).'</label>', KernelTools::tra( 'Delete everything would remove' ).':' ],
+					FisheyeGallery::describePlan( $plan )
+				)
+				: [ KernelTools::tra( 'A top-level gallery cannot be deleted together with its contents.' ) ]
+		);
 		$gBitSystem->confirmDialog( $formHash,
 			[
-				'warning' => KernelTools::tra('Are you sure you want to delete this gallery?') . ' ' . $gContent->getTitle(),
+				'warning' => KernelTools::tra('Are you sure you want to delete this gallery?') . ' ' . $gContent->getTitle() . ' (' . $below . ' ' . KernelTools::tra( 'galleries below it' ) . ')',
 				'error' => KernelTools::tra('This cannot be undone!'),
 			],
 		);
 	} else {
 		$userId = $gContent->getField( 'user_id' );
 
-		$gContent->pRecursiveDelete = !empty( $_REQUEST['recurse'] ) && ($_REQUEST['recurse'] == 'all');
-
-		if( $gContent->expunge() ) {
+		if( !empty( $_REQUEST['recurse'] ) && $_REQUEST['recurse'] == 'all' ) {
+			if( !$gContent->getParentGalleryIds() ) {
+				$gBitSystem->fatalError( KernelTools::tra( 'A top-level gallery cannot be deleted together with its contents.' ) );
+			}
+			$done = FisheyeGallery::deleteTree( FisheyeGallery::deletePlan( [ (int)$gContent->mContentId ] ) );
+			if( $done['errors'] ) {
+				$gBitSystem->fatalError( implode( '<br />', array_map( 'htmlspecialchars', $done['errors'] ) ) );
+			}
+			header( "Location: ".FISHEYE_PKG_URL.'?user_id='.$userId );
+			die();
+		}
+		if( $gContent->expungeKeepingContents() ) {
 			header( "Location: ".FISHEYE_PKG_URL.'?user_id='.$userId );
 		}
 	}
