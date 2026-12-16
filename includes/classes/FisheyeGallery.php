@@ -751,6 +751,11 @@ class FisheyeGallery extends FisheyeBase {
 		return $ids;
 	}
 
+	/** Whether this gallery is part of the site's structure and cannot be deleted (see structuralIds()): the pages hide their Delete icon for it. */
+	public function isStructural(): bool {
+		return $this->isValid() && (bool)self::structuralIn( [ (int)$this->mContentId ] );
+	}
+
 	/** @return list<int> those of the given content_ids that are structural galleries (see structuralIds()) */
 	public static function structuralIn( array $pContentIds ): array {
 		return array_values( array_intersect( array_map( 'intval', $pContentIds ), self::structuralIds() ) );

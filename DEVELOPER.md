@@ -40,5 +40,5 @@ second refused for a top-level gallery), and the batch Delete and Remove of `ima
 managed-gallery delete (`FisheyeManagedGallery::deleteTree()`) calls the same code and adds the file items of project Books.
 `FisheyeGallery::structuralIds()` is the set of protected galleries: the content_ids the site config keeps for the base galleries (`fisheyemedia_<role>_gallery`), the Images gallery and its type levels
 (`fisheyemedia_<role>_images_gallery`, `fisheyemedia_<role>_images_<types>`, `fisheye_pictures_*`) and the Audio Books and cover shelf galleries; `fisheyemedia_cover_gallery` is a gallery_id setting and is left out. `structuralIn()`
-filters a list of content_ids to those; the three delete pages refuse before showing a plan, and `deleteTree()` and `expungeKeepingContents()` refuse again themselves.
+filters a list of content_ids to those and `isStructural()` asks it of one gallery (the Delete icon of `gallery_icons_inc.tpl` and `edit_gallery.tpl` is not drawn for one); the three delete pages refuse before showing a plan, and `deleteTree()` and `expungeKeepingContents()` refuse again themselves.
 

@@ -13,7 +13,7 @@
 	{if $gContent->getPreference('is_public')}
 		{biticon ipackage="icons" iname="emblem-important"  iexplain="Public"}
 	{/if}
-	{if $gContent->hasAdminPermission()}
+	{if $gContent->hasAdminPermission() && !$gContent->isStructural()}
 		<a title="{tr}User Permissions{/tr}" href="{$smarty.const.FISHEYE_PKG_URL}edit.php?gallery_id={$gContent->mGalleryId}&amp;delete=1">{biticon ipackage="icons" iname="user-trash" iexplain="Delete Gallery"}</a>
 	{* appears broken at the moment	<a title="{tr}User Permissions{/tr}" href="{$smarty.const.FISHEYE_PKG_URL}edit_gallery_perms.php?gallery_id={$gContent->mGalleryId}">{biticon ipackage="icons" iname="lock" iexplain="User Permissions"}</a> *}
 	{/if}
