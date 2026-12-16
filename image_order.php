@@ -49,6 +49,14 @@ if( in_array( $batchCommand, [ 'delete', 'remove' ], true ) && ( !empty( $_REQUE
 		$_SESSION['image_order_feedback'] = [ 'error' => [ KernelTools::tra( 'Nothing was picked to delete.' ) ] ];
 		KernelTools::bit_redirect( $backUrl );
 	}
+	// a gallery that is part of the site structure is neither deleted nor taken out of its place from here
+	if( $held = FisheyeGallery::structuralIn( $picked ) ) {
+		$picked = array_values( array_diff( $picked, $held ) );
+		$_SESSION['image_order_feedback'] = [ 'error' => [ count( $held ).' '.KernelTools::tra( 'of the picked galleries are part of the site structure and were left alone.' ) ] ];
+		if( !$picked ) {
+			KernelTools::bit_redirect( $backUrl );
+		}
+	}
 	$fromId = (int)$gContent->mContentId;
 	if( $batchCommand === 'delete' ) {
 		$unfile = [];
@@ -61,6 +69,10 @@ if( in_array( $batchCommand, [ 'delete', 'remove' ], true ) && ( !empty( $_REQUE
 			FisheyeGallery::deletePlan( $picked, $fromId, false )['shared']
 		) ) );
 		$plan = FisheyeGallery::deletePlan( array_values( array_diff( $picked, $unfile ) ), $fromId, false );
+	}
+	if( FisheyeGallery::structuralIn( $plan['galleries'] ) ) {
+		$_SESSION['image_order_feedback'] = [ 'error' => [ KernelTools::tra( 'A gallery below the picked ones is part of the site structure, so nothing was deleted.' ) ] ];
+		KernelTools::bit_redirect( $backUrl );
 	}
 	if( empty( $_REQUEST['confirm'] ) ) {
 		$lines = FisheyeGallery::describePlan( $plan );

@@ -38,4 +38,7 @@ the items, then the galleries from the deepest up, each as its own class so a sh
 deletes one gallery and leaves what is filed in it. Three pages use them, all requiring `p_fisheye_admin`: the gallery delete on `edit.php` (a choice between 'only this gallery' and 'everything below it', the
 second refused for a top-level gallery), and the batch Delete and Remove of `image_order.php`, which are their own confirmed step, apart from the save. fisheyemedia's
 managed-gallery delete (`FisheyeManagedGallery::deleteTree()`) calls the same code and adds the file items of project Books.
+`FisheyeGallery::structuralIds()` is the set of protected galleries: the content_ids the site config keeps for the base galleries (`fisheyemedia_<role>_gallery`), the Images gallery and its type levels
+(`fisheyemedia_<role>_images_gallery`, `fisheyemedia_<role>_images_<types>`, `fisheye_pictures_*`) and the Audio Books and cover shelf galleries; `fisheyemedia_cover_gallery` is a gallery_id setting and is left out. `structuralIn()`
+filters a list of content_ids to those; the three delete pages refuse before showing a plan, and `deleteTree()` and `expungeKeepingContents()` refuse again themselves.
 

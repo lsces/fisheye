@@ -726,6 +726,37 @@ class FisheyeGallery extends FisheyeBase {
 	}
 
 	/**
+	 * The content_ids of the galleries that are part of the site's structure and must not be deleted: the base galleries (Music, Films, TV Shows, Library ...),
+	 * the Images gallery and its type levels, the Audio Books gallery and the cover shelf. Each is found by the content_id the site config keeps for it
+	 * (fisheyemedia_<role>_gallery, fisheyemedia_<role>_images_gallery, fisheyemedia_<role>_images_<types>, fisheye_pictures_gallery ...), never by title.
+	 * A config setting that holds a gallery_id and not a content_id is left out.
+	 *
+	 * @return list<int>
+	 */
+	public static function structuralIds(): array {
+		static $ids = null;
+		if( $ids === null ) {
+			global $gBitDb;
+			$ids = [];
+			foreach( $gBitDb->getAll( "SELECT `config_name`, `config_value` FROM `".BIT_DB_PREFIX."kernel_config` WHERE `config_name` LIKE 'fisheye%'" ) ?: [] as $row ) {
+				if( in_array( $row['config_name'], [ 'fisheyemedia_cover_gallery' ], true ) || !ctype_digit( (string)$row['config_value'] ) ) {
+					continue;   // fisheyemedia_cover_gallery is a gallery_id the administrator sets
+				}
+				if( preg_match( '/^(fisheyemedia_[a-z]+(_[a-z]+)*_gallery|fisheyemedia_[a-z]+_images_[a-z]+|fisheye_pictures_[a-z]+)$/', (string)$row['config_name'] ) ) {
+					$ids[] = (int)$row['config_value'];
+				}
+			}
+			$ids = array_values( array_unique( $ids ) );
+		}
+		return $ids;
+	}
+
+	/** @return list<int> those of the given content_ids that are structural galleries (see structuralIds()) */
+	public static function structuralIn( array $pContentIds ): array {
+		return array_values( array_intersect( array_map( 'intval', $pContentIds ), self::structuralIds() ) );
+	}
+
+	/**
 	 * What deleting these items and galleries would remove, worked out without changing anything: each gallery in the roots and every gallery below it, and the items
 	 * filed in those galleries - except an item also filed in a gallery outside this set, which is only taken out of it, never deleted. A root that is not a gallery
 	 * is deleted outright when $pForceRoots is set, and otherwise follows the same rule (its own gallery, $pFromContentId, does not count as 'elsewhere').
@@ -794,6 +825,11 @@ class FisheyeGallery extends FisheyeBase {
 		set_time_limit( 0 );
 		global $gBitDb;
 		$out = [ 'galleries' => 0, 'items' => 0, 'errors' => [] ];
+		// a protected gallery in the plan stops the whole delete, before anything is touched
+		if( $protected = self::structuralIn( $pPlan['galleries'] ) ) {
+			$out['errors'][] = 'Nothing was deleted: '.count( $protected ).' of the galleries are part of the site structure (content_id '.implode( ', ', $protected ).').';
+			return $out;
+		}
 		foreach( array_merge( $pPlan['items'], $pPlan['documents'] ) as $contentId ) {
 			if( !$gBitDb->getOne( "SELECT COUNT(*) FROM `".BIT_DB_PREFIX."liberty_content` WHERE `content_id` = ?", [ $contentId ] ) ) {
 				continue;   // already gone: a project Book takes its file items with it
@@ -855,6 +891,10 @@ class FisheyeGallery extends FisheyeBase {
 	 * Delete this gallery alone: what is filed in it (items and sub-galleries) stays, filed nowhere if this was its only gallery.
 	 */
 	public function expungeKeepingContents(): bool {
+		if( self::structuralIn( [ (int)$this->mContentId ] ) ) {
+			$this->mErrors['expunge'] = 'This gallery is part of the site structure and cannot be deleted.';
+			return false;
+		}
 		if( $this->isValid() ) {
 			$this->mDb->getOne( "DELETE FROM `".BIT_DB_PREFIX."fisheye_gallery_image_map` WHERE `gallery_content_id`=?", [ $this->mContentId ] );
 		}

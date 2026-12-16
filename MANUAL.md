@@ -47,6 +47,8 @@ Everything that deletes needs the **p_fisheye_admin** permission, and shows what
 - **A gallery's Delete** (on its Edit page) offers two choices. **Delete only this gallery** removes the gallery and leaves what is filed in it: the items and the galleries below it stay, filed in no gallery if
   this was their only one. **Delete this gallery and everything below it** deletes the gallery, the galleries below it and the items in them, and the confirmation lists how many and which. An item that is
   also filed in a gallery outside that set is only taken out of this one, and is listed as kept. A top-level gallery cannot be deleted together with its contents.
+  A gallery that is part of the site's structure (the media base galleries, the Images gallery and its type levels, Audio Books, the cover shelf) can never be deleted, taken out of its place from Image
+  Order, or deleted as part of a bigger delete: a delete with such a gallery in it is refused whole.
 - **Image Order, batch commands.** Tick the items, pick **Delete** or **Remove** and press the save button: the page then lists what would go and waits for a Yes, and nothing else on the page is saved in the same press.
   **Delete** deletes every ticked item, and for a ticked gallery everything below it that is not filed elsewhere. **Remove** takes a ticked gallery, or a ticked item that is also filed in another gallery, out of this
   gallery only, and deletes the other ticked items.

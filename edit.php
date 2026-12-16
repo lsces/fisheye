@@ -74,6 +74,9 @@ if( !empty( $_REQUEST['savegallery'] ) ) {
 	}
 } elseif( !empty( $_REQUEST['delete'] ) ) {
 	$gContent->hasUserPermission( 'p_fisheye_admin', true); // , KernelTools::tra( "You do not have permission to delete this image gallery" ) );
+	if( FisheyeGallery::structuralIn( [ (int)$gContent->mContentId ] ) ) {
+		$gBitSystem->fatalError( KernelTools::tra( 'This gallery is part of the site structure and cannot be deleted.' ) );
+	}
 
 	if( !empty( $_REQUEST['cancel'] ) ) {
 		// user cancelled - just continue on, doing nothing
@@ -83,7 +86,8 @@ if( !empty( $_REQUEST['savegallery'] ) ) {
 		// what 'delete everything in it' would take, worked out and shown before anything is deleted
 		$plan = FisheyeGallery::deletePlan( [ (int)$gContent->mContentId ] );
 		$below = count( $plan['galleries'] ) - 1;
-		$canDeleteAll = (bool)$gContent->getParentGalleryIds();
+		$structural = FisheyeGallery::structuralIn( $plan['galleries'] );
+		$canDeleteAll = $gContent->getParentGalleryIds() && !$structural;
 		$formHash['input'] = array_merge(
 			[ '<label><input name="recurse" value="" type="radio" checked="checked" /> '.KernelTools::tra( 'Delete only this gallery. What is filed in it stays, in no gallery if this was its only one.' ).'</label>' ],
 			$canDeleteAll
@@ -91,7 +95,7 @@ if( !empty( $_REQUEST['savegallery'] ) ) {
 					[ '<label><input name="recurse" value="all" type="radio" /> '.KernelTools::tra( 'Delete this gallery and everything below it, as listed here.' ).'</label>', KernelTools::tra( 'Delete everything would remove' ).':' ],
 					FisheyeGallery::describePlan( $plan )
 				)
-				: [ KernelTools::tra( 'A top-level gallery cannot be deleted together with its contents.' ) ]
+				: [ $structural ? KernelTools::tra( 'A gallery below this one is part of the site structure, so this gallery cannot be deleted together with its contents.' ) : KernelTools::tra( 'A top-level gallery cannot be deleted together with its contents.' ) ]
 		);
 		$gBitSystem->confirmDialog( $formHash,
 			[
